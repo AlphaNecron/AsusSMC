@@ -637,6 +637,11 @@ void AsusSMC::parse_WDG() {
 
 void AsusSMC::initATKDevice() {
     wmi_evaluate_method(ASUS_WMI_METHODID_INIT, 0, 0);
+
+    isThermalPolicyAvailable = wmi_dev_is_present(ASUS_WMI_DEVID_THROTTLE_THERMAL_POLICY);
+    if (isThermalPolicyAvailable) {
+        setThermalPolicy(0);
+    }
 }
 
 void AsusSMC::initALSDevice() {
@@ -963,6 +968,14 @@ void AsusSMC::handleMessage(int code) {
             toggleAirplaneMode();
             break;
 
+        case 0xAE:
+            if (isThermalPolicyAvailable) {
+                setThermalPolicy((thermalPolicy + 1) % 3);
+            }
+            break;
+
+        case 0x6E:
+        case 0xCF:
         case 0xC6:
         case 0xC7: // ALS Notifcations
             // ignore
@@ -1027,12 +1040,22 @@ void AsusSMC::toggleBatteryConservativeMode(bool state) {
         return;
     }
 
-    if (wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_RSOC, state ? 80 : 100) != 1) {
+    if (wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_RSOC, state ? 60 : 100) != 1) {
         SYSLOG("batt", "Failed to %s battery conservative mode", state ? "enable" : "disable");
     } else {
         DBGLOG("batt", "Battery conservative mode is %s", state ? "enabled" : "disabled");
         setProperty("BatteryConservativeMode", state);
     }
+}
+
+void AsusSMC::setThermalPolicy(uint32_t policy) {
+    if (wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_THROTTLE_THERMAL_POLICY, policy) != 1) {
+        SYSLOG("atk", "Failed to set thermal policy %u", policy);
+        return;
+    }
+
+    thermalPolicy = policy;
+    setProperty("ThermalPolicy", policy, 32);
 }
 
 void AsusSMC::displayOff() {

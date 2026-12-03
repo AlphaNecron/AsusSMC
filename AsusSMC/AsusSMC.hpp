@@ -83,6 +83,7 @@ public:
     void toggleTouchpad();
     void toggleALS(bool state);
     void toggleBatteryConservativeMode(bool state);
+    void setThermalPolicy(uint32_t policy);
     void displayOff();
 
     // Fan telemetry and fan-mode control live in AsusFanControl.kext, which
@@ -317,6 +318,8 @@ private:
     bool isTouchpadEnabled {true};
     bool isPanelBackLightOn {true};
     bool isBatteryRSOCAvailable {false};
+    bool isThermalPolicyAvailable {false};
+    uint32_t thermalPolicy {0};
 
     uint32_t panelBrightnessLevel {16};
     char backlightEntry[1000];

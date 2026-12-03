@@ -158,6 +158,10 @@ int main(int argc, const char *argv[]) {
 
         // create system socket to receive kernel event data
         systemSocket = socket(PF_SYSTEM, SOCK_RAW, SYSPROTO_EVENT);
+        if (systemSocket < 0) {
+            perror("socket");
+            return 1;
+        }
 
         // struct for vendor code
         struct kev_vendor_code vendorCode = {0};
