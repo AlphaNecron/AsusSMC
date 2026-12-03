@@ -217,6 +217,7 @@ private:
         kDaemonSleep = 3,
         kDaemonTouchpad = 4,
         kDaemonMicMute = 5,
+        kDaemonMissionControl = 6,
     };
 
     static constexpr uint32_t SensorUpdateTimeoutMS {1000};

@@ -972,6 +972,10 @@ void AsusSMC::handleMessage(int code) {
             kev.sendMessage(kDaemonMicMute, 0, 0);
             break;
 
+        case 0x38:
+            kev.sendMessage(kDaemonMissionControl, 0, 0);
+            break;
+
         case 0xAE:
             if (isThermalPolicyAvailable) {
                 setThermalPolicy((thermalPolicy + 1) % 3);

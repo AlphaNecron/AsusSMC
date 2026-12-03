@@ -37,6 +37,7 @@ enum {
     kDaemonSleep = 3,
     kDaemonTouchpad = 4,
     kDaemonMicMute = 5,
+    kDaemonMissionControl = 6,
 };
 
 struct AsusSMCMessage {
@@ -237,6 +238,9 @@ int main(int argc, const char *argv[]) {
                     break;
                 case kDaemonMicMute:
                     toggleMicMute();
+                    break;
+                case kDaemonMissionControl:
+                    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:@"/System/Applications/Mission Control.app"]];
                     break;
                 //default:
                     //printf("unknown type %d\n", message->type);
