@@ -129,6 +129,8 @@ jobs:
             [ -d "build/$cfg/AsusSMC.kext" ] && \
               ditto "build/$cfg/AsusSMC.kext" "$OUT/AsusSMC-$cfg.kext" || true
           done
+          [ -f build/Release/AsusSMCDaemon ] && \
+            ditto build/Release/AsusSMCDaemon AsusSMCDaemon/install_daemon.sh AsusSMCDaemon/com.hieplpvip.AsusSMCDaemon.plist "$OUT/AsusSMCDaemon/" || true
           ls -l "$OUT"
 
       - name: Upload artifacts
