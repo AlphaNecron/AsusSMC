@@ -710,45 +710,6 @@ void AsusSMC::initBattery() {
 
     isBatteryRSOCAvailable = wmi_dev_is_present(ASUS_WMI_DEVID_RSOC);
     if (isBatteryRSOCAvailable) {
-        refreshChargeLimit();
-        setProperty("ChargeLimit", chargeLimit, 32);
-        toggleBatteryConservativeMode(true);
-    }
-}
-
-void AsusSMC::refreshChargeLimit() {
-    if (!isBatteryRSOCAvailable) {
-        return;
-    }
-
-    IORegistryEntry *options = IORegistryEntry::fromPath("/options", gIODTPlane);
-    if (!options) {
-        return;
-    }
-
-    OSObject *prop = options->copyProperty("asussmc-charge-limit");
-    options->release();
-
-    uint32_t limit = 0;
-    if (OSData *data = OSDynamicCast(OSData, prop)) {
-        auto bytes = static_cast<const uint8_t *>(data->getBytesNoCopy());
-        unsigned len = data->getLength();
-        for (unsigned i = 0; i < len && bytes[i] >= '0' && bytes[i] <= '9' && limit <= 100; i++) {
-            limit = limit * 10 + (bytes[i] - '0');
-        }
-        if (len == 1 && (bytes[0] < '0' || bytes[0] > '9')) {
-            limit = bytes[0];
-        }
-    }
-    OSSafeReleaseNULL(prop);
-
-    if (limit < 20 || limit > 100 || limit == chargeLimit) {
-        return;
-    }
-
-    chargeLimit = limit;
-    setProperty("ChargeLimit", chargeLimit, 32);
-    if (isConservativeMode) {
         toggleBatteryConservativeMode(true);
     }
 }
@@ -1013,8 +974,6 @@ void AsusSMC::handleMessage(int code) {
             }
             break;
 
-        case 0x6E:
-        case 0xCF:
         case 0xC6:
         case 0xC7: // ALS Notifcations
             // ignore
@@ -1079,11 +1038,10 @@ void AsusSMC::toggleBatteryConservativeMode(bool state) {
         return;
     }
 
-    if (wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_RSOC, state ? chargeLimit : 100) != 1) {
+    if (wmi_evaluate_method(ASUS_WMI_METHODID_DEVS, ASUS_WMI_DEVID_RSOC, state ? 80 : 100) != 1) {
         SYSLOG("batt", "Failed to %s battery conservative mode", state ? "enable" : "disable");
     } else {
         DBGLOG("batt", "Battery conservative mode is %s", state ? "enabled" : "disabled");
-        isConservativeMode = state;
         setProperty("BatteryConservativeMode", state);
     }
 }
@@ -2181,7 +2139,6 @@ bool AsusSMC::vsmcNotificationHandler(void *sensors, void *refCon, IOService *vs
                 auto ls = OSDynamicCast(AsusSMC, object);
                 if (ls) {
                     ls->refreshALS(true);
-                    ls->refreshChargeLimit();
                     // Fan refresh lives in AsusFanControl.kext now; it runs
                     // its own timer and its own ACPI access.
                     ls->followDisplayPower();
