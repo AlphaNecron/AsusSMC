@@ -23,6 +23,7 @@
 #define ASUS_WMI_DEVID_ALS_ENABLE      0x00050001
 #define ASUS_WMI_DEVID_CPU_FAN_CTRL    0x00110013
 #define ASUS_WMI_DEVID_RSOC            0x00120057
+#define ASUS_WMI_DEVID_THERMAL_POLICY  0x00120075
 #define ASUS_WMI_DSTS_PRESENCE_BIT     0x00010000
 #define ASUS_WMI_MGMT_GUID             "97845ED0-4E6D-11DE-8A39-0800200C9A66"
 
@@ -51,6 +52,7 @@ public:
     void toggleTouchpad();
     void toggleALS(bool state);
     void toggleBatteryConservativeMode(bool state);
+    void setThermalPolicy(uint32_t policy);
     void displayOff();
 
 private:
@@ -70,6 +72,7 @@ private:
     struct wmi_args {
         uint32_t arg0;
         uint32_t arg1;
+        uint32_t _[4];
     } __packed;
 
     enum {
@@ -140,6 +143,9 @@ private:
     bool isPanelBackLightOn {true};
     bool isTACHAvailable {false};
     bool isBatteryRSOCAvailable {false};
+    bool isThermalPolicyAvailable {false};
+
+    uint32_t thermalPolicy {0};
 
     uint32_t panelBrightnessLevel {16};
     char backlightEntry[1000];
