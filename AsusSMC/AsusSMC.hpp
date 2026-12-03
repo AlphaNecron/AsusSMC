@@ -320,6 +320,9 @@ private:
     bool isBatteryRSOCAvailable {false};
     bool isThermalPolicyAvailable {false};
     uint32_t thermalPolicy {0};
+    bool isConservativeMode {false};
+    uint32_t chargeLimit {60};
+    void refreshChargeLimit();
 
     uint32_t panelBrightnessLevel {16};
     char backlightEntry[1000];
