@@ -14,6 +14,7 @@
 #import <sys/socket.h>
 #import <sys/kern_event.h>
 #import <dlfcn.h>
+#import <IOKit/hid/IOHIDManager.h>
 #import "BezelServices.h"
 #import "OSD.h"
 
@@ -156,6 +157,64 @@ void toggleMicMute() {
     [[[NSAppleScript alloc] initWithSource:src] executeAndReturnError:&err];
 }
 
+void handleKextMessage(struct AsusSMCMessage message) {
+    switch (message.type) {
+        case kDaemonKeyboardBacklight:
+            showKBoardBLightStatus(message.x, message.y);
+            break;
+        case kDaemonAirplaneMode:
+            toggleAirplaneMode();
+            break;
+        case kDaemonSleep:
+            goToSleep();
+            break;
+        case kDaemonMicMute:
+            toggleMicMute();
+            break;
+        case kDaemonMissionControl:
+            [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:@"/System/Applications/Mission Control.app"]];
+            break;
+    }
+}
+
+void forwardKey(uint8_t code) {
+    static io_service_t asusSMC = 0;
+    if (!asusSMC) asusSMC = IOServiceGetMatchingService(MACH_PORT_NULL, IOServiceMatching("AsusSMC"));
+    if (!asusSMC) return;
+    uint8_t wmi = code == 0x10 ? 0x20 : code == 0x20 ? 0x10 : code;
+    IORegistryEntrySetCFProperty(asusSMC, CFSTR("AsusKey"), (__bridge CFNumberRef)@(wmi));
+}
+
+void onKeyReport(void *context, IOReturn result, void *sender, IOHIDReportType type, uint32_t reportID, uint8_t *report, CFIndex length) {
+    if (type == kIOHIDReportTypeInput && reportID == 0x5A && length >= 2 && report[1] != 0) {
+        forwardKey(report[1]);
+    }
+}
+
+IOHIDManagerRef keysManager = NULL;
+BOOL keysOpened = NO;
+void startKeys() {
+    if (keysManager) {
+        IOHIDManagerUnscheduleFromRunLoop(keysManager, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
+        IOHIDManagerClose(keysManager, kIOHIDOptionsTypeNone);
+        CFRelease(keysManager);
+    }
+    keysManager = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
+    IOHIDManagerSetDeviceMatching(keysManager, (__bridge CFDictionaryRef)@{@kIOHIDVendorIDKey: @0x0B05, @kIOHIDProductIDKey: @0x19B6});
+    IOHIDManagerRegisterInputReportCallback(keysManager, onKeyReport, NULL);
+    IOHIDManagerScheduleWithRunLoop(keysManager, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
+    if (@available(macOS 10.15, *)) {
+        if (IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted) {
+            IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);
+            keysOpened = NO;
+            return;
+        }
+    }
+    IOReturn ret = IOHIDManagerOpen(keysManager, kIOHIDOptionsTypeNone);
+    NSSet *devices = CFBridgingRelease(IOHIDManagerCopyDevices(keysManager));
+    keysOpened = ret == kIOReturnSuccess && devices.count > 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         printf("daemon started...\n");
@@ -195,57 +254,41 @@ int main(int argc, const char *argv[]) {
         // tell kernel what we want to filter on
         ioctl(systemSocket, SIOCSKEVFILT, &kevRequest);
 
-        // bytes received from system socket
-        ssize_t bytesReceived = -1;
-
         // message from kext
         // size is cumulation of header, struct, and max length of a proc path
-        char kextMsg[KEV_MSG_HEADER_SIZE + sizeof(struct AsusSMCMessage)] = {0};
+        static char kextMsg[KEV_MSG_HEADER_SIZE + sizeof(struct AsusSMCMessage)] = {0};
 
-        struct AsusSMCMessage *message = NULL;
+        [NSThread detachNewThreadWithBlock:^{
+            while (YES) {
+                ssize_t bytesReceived = recv(systemSocket, kextMsg, sizeof(kextMsg), 0);
 
-        while (YES) {
-            bytesReceived = recv(systemSocket, kextMsg, sizeof(kextMsg), 0);
+                if (bytesReceived != sizeof(kextMsg)) continue;
 
-            if (bytesReceived != sizeof(kextMsg)) continue;
+                // struct for broadcast data from the kext
+                struct kern_event_msg *kernEventMsg = (struct kern_event_msg *)kextMsg;
 
-            // struct for broadcast data from the kext
-            struct kern_event_msg *kernEventMsg = {0};
+                // only care about events sent by AsusSMC
+                if (AsusSMCEventCode != kernEventMsg->event_code) {
+                    continue;
+                }
 
-            // type cast to access kev_event_msg header
-            kernEventMsg = (struct kern_event_msg *)kextMsg;
-
-            // only care about events sent by AsusSMC
-            if (AsusSMCEventCode != kernEventMsg->event_code) {
-                continue;
+                // typecast custom data
+                // begins right after header
+                struct AsusSMCMessage message = *(struct AsusSMCMessage *)&kernEventMsg->event_data[0];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    handleKextMessage(message);
+                });
             }
+        }];
 
-            // typecast custom data
-            // begins right after header
-            message = (struct AsusSMCMessage *)&kernEventMsg->event_data[0];
-
-            //printf("type:%d x:%d y:%d\n", message->type, message->x, message->y);
-
-            switch (message->type) {
-                case kDaemonKeyboardBacklight:
-                    showKBoardBLightStatus(message->x, message->y);
-                    break;
-                case kDaemonAirplaneMode:
-                    toggleAirplaneMode();
-                    break;
-                case kDaemonSleep:
-                    goToSleep();
-                    break;
-                case kDaemonMicMute:
-                    toggleMicMute();
-                    break;
-                case kDaemonMissionControl:
-                    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:@"/System/Applications/Mission Control.app"]];
-                    break;
-                //default:
-                    //printf("unknown type %d\n", message->type);
-            }
-        }
+        startKeys();
+        [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ startKeys(); });
+        }];
+        [NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer *timer) {
+            if (!keysOpened) startKeys();
+        }];
+        [[NSRunLoop mainRunLoop] run];
     }
 
     return 0;

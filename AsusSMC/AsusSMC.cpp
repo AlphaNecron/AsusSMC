@@ -9,6 +9,7 @@
 
 #include <IOKit/hid/IOHIDDevice.h>
 #include <IOKit/IOMemoryDescriptor.h>
+#include <IOKit/IOUserClient.h>
 
 bool ADDPR(debugEnabled) = false;
 uint32_t ADDPR(debugPrintDelay) = 0;
@@ -214,6 +215,19 @@ void AsusSMC::stop(IOService *provider) {
 
     super::stop(provider);
     return;
+}
+
+IOReturn AsusSMC::setProperties(OSObject *properties) {
+    auto dict = OSDynamicCast(OSDictionary, properties);
+    auto key = dict ? OSDynamicCast(OSNumber, dict->getObject("AsusKey")) : nullptr;
+    if (!key) {
+        return kIOReturnUnsupported;
+    }
+    if (IOUserClient::clientHasPrivilege(current_task(), kIOClientPrivilegeLocalUser) != kIOReturnSuccess) {
+        return kIOReturnNotPrivileged;
+    }
+    handleMessage(key->unsigned8BitValue());
+    return kIOReturnSuccess;
 }
 
 IOReturn AsusSMC::message(uint32_t type, IOService *provider, void *argument) {

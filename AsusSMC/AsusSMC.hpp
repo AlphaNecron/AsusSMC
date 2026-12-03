@@ -77,6 +77,7 @@ public:
     void stop(IOService *provider) override;
     IOService *probe(IOService *provider, SInt32 *score) override;
     IOReturn message(uint32_t type, IOService *provider, void *argument) override;
+    IOReturn setProperties(OSObject *properties) override;
 
     void letSleep();
     void toggleAirplaneMode();
