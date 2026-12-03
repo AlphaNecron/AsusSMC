@@ -260,6 +260,11 @@ private:
 
     IONotifier *vsmcNotifier {nullptr};
 
+    IOACPIPlatformDevice *acDevice {nullptr};
+    IONotifier *acNotifier {nullptr};
+    void applyPowerSourcePolicy();
+    static IOReturn acNotification(void *target, void *refCon, UInt32 messageType, IOService *provider, void *messageArgument, vm_size_t argSize);
+
     IOWorkLoop *workloop {nullptr};
     IOCommandGate *command_gate {nullptr};
     IOTimerEventSource *poller {nullptr};

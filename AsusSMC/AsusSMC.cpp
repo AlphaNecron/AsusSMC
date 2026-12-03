@@ -187,6 +187,11 @@ void AsusSMC::subscribePowerEvents(IOService *provider) {
 }
 
 void AsusSMC::stop(IOService *provider) {
+    if (acNotifier) {
+        acNotifier->remove();
+        acNotifier = nullptr;
+    }
+    OSSafeReleaseNULL(acDevice);
     if (pmJoined) {
         PMstop();
         pmJoined = false;
@@ -706,13 +711,36 @@ void AsusSMC::initALSDevice() {
 }
 
 void AsusSMC::initEC0Device() {
-    // Fan telemetry moved to AsusFanControl.kext, which matches the ATKD device
-    // on its own and owns the TACH/DEVS/DSTS access. Nothing in this driver
-    // needs the EC0 device any more, so it is not resolved here.
-    //
-    // This stays as a no-op rather than being deleted so the call site in
-    // start() and the header declaration keep their meaning.
-    DBGLOG("ec0", "fan telemetry lives in AsusFanControl now, EC0 not needed");
+    if (!isThermalPolicyAvailable) {
+        return;
+    }
+
+    auto dict = IOService::nameMatching("ACPI0003");
+    if (!dict) {
+        return;
+    }
+    acDevice = OSDynamicCast(IOACPIPlatformDevice, IOService::copyMatchingService(dict));
+    dict->release();
+    if (!acDevice) {
+        return;
+    }
+
+    acNotifier = acDevice->registerInterest(gIOGeneralInterest, acNotification, this);
+    applyPowerSourcePolicy();
+}
+
+IOReturn AsusSMC::acNotification(void *target, void *refCon, UInt32 messageType, IOService *provider, void *messageArgument, vm_size_t argSize) {
+    if (messageType == kIOACPIMessageDeviceNotification) {
+        static_cast<AsusSMC *>(target)->applyPowerSourcePolicy();
+    }
+    return kIOReturnSuccess;
+}
+
+void AsusSMC::applyPowerSourcePolicy() {
+    UInt32 online = 1;
+    if (acDevice->evaluateInteger("_PSR", &online) == kIOReturnSuccess) {
+        setThermalPolicy(online ? 0 : 2);
+    }
 }
 
 void AsusSMC::initBattery() {
