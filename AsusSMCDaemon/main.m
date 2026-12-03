@@ -15,6 +15,7 @@
 #import <sys/kern_event.h>
 #import <dlfcn.h>
 #import <IOKit/hid/IOHIDManager.h>
+#import <IOKit/hidsystem/IOHIDLib.h>
 #import "BezelServices.h"
 #import "OSD.h"
 
