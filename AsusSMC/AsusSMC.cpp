@@ -968,6 +968,10 @@ void AsusSMC::handleMessage(int code) {
             toggleAirplaneMode();
             break;
 
+        case 0x7C:
+            kev.sendMessage(kDaemonMicMute, 0, 0);
+            break;
+
         case 0xAE:
             if (isThermalPolicyAvailable) {
                 setThermalPolicy((thermalPolicy + 1) % 3);

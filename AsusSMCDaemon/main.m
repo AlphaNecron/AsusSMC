@@ -36,6 +36,7 @@ enum {
     kDaemonAirplaneMode = 2,
     kDaemonSleep = 3,
     kDaemonTouchpad = 4,
+    kDaemonMicMute = 5,
 };
 
 struct AsusSMCMessage {
@@ -145,6 +146,15 @@ void toggleAirplaneMode() {
     }
 }
 
+int savedInputVolume = 75;
+void toggleMicMute() {
+    NSDictionary *err = nil;
+    int vol = [[[NSAppleScript alloc] initWithSource:@"input volume of (get volume settings)"] executeAndReturnError:&err].int32Value;
+    if (vol > 0) savedInputVolume = vol;
+    NSString *src = [NSString stringWithFormat:@"set volume input volume %d", vol > 0 ? 0 : savedInputVolume];
+    [[[NSAppleScript alloc] initWithSource:src] executeAndReturnError:&err];
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         printf("daemon started...\n");
@@ -224,6 +234,9 @@ int main(int argc, const char *argv[]) {
                     break;
                 case kDaemonSleep:
                     goToSleep();
+                    break;
+                case kDaemonMicMute:
+                    toggleMicMute();
                     break;
                 //default:
                     //printf("unknown type %d\n", message->type);
